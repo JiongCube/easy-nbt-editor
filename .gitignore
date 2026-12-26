@@ -1,0 +1,19 @@
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+app/build/
+core/build/
+leveldb-java/build/
+*.apk
+*.aab
+# 签名密钥（开源仓库不应提交；如自行签名请按 README 生成）
+release.keystore
+keystore.properties

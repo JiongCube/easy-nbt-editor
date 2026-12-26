@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "presets": [
+    {
+      "id": "combo_max_vanilla",
+      "nameZh": "原版满配（一键适用）",
+      "nameEn": "Maxed (vanilla)",
+      "descZh": "把该物品能带的附魔全部加到原版上限，并设为不可破坏、死亡不掉落。",
+      "descEn": "Adds every compatible enchantment at vanilla max level, plus Unbreakable and Keep on Death.",
+      "category": "combo",
+      "fillAllCompatible": true,
+      "unbreakable": true,
+      "keepOnDeath": true
+    },
+    {
+      "id": "combo_32k",
+      "nameZh": "32K 神装（超限）",
+      "nameEn": "32K gear (over-limit)",
+      "descZh": "全部适用附魔提升到 32767 级。需要在设置中开启“超限附魔”，否则会自动回落到原版上限。",
+      "descEn": "Raises every compatible enchantment to level 32767. Enable over-limit mode in Settings, otherwise levels are clamped to vanilla caps.",
+      "category": "combo",
+      "fillAllCompatible": true,
+      "fixedLevel": 32767,
+      "unbreakable": true,
+      "keepOnDeath": true
+    },
+    {
+      "id": "sword_combat",
+      "nameZh": "剑 · 战斗全套",
+      "nameEn": "Sword · combat",
+      "descZh": "锋利 V、抢夺 III、击退 II、火焰附加 II、耐久 III、经验修补、消失诅咒。",
+      "descEn": "Sharpness V, Looting III, Knockback II, Fire Aspect II, Unbreaking III, Mending, Vanishing.",
+      "category": "enchant",
+      "entries": [
+        { "id": 9, "level": 5 },
+        { "id": 14, "level": 3 },
+        { "id": 12, "level": 2 },
+        { "id": 13, "level": 2 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 },
+        { "id": 28, "level": 1 }
+      ],
+      "unbreakable": true,
+      "keepOnDeath": true
+    },
+    {
+      "id": "tool_fortune",
+      "nameZh": "工具 · 时运",
+      "nameEn": "Tool · Fortune",
+      "descZh": "效率 V、时运 III、耐久 III、经验修补、消失诅咒。",
+      "descEn": "Efficiency V, Fortune III, Unbreaking III, Mending, Vanishing.",
+      "category": "enchant",
+      "entries": [
+        { "id": 15, "level": 5 },
+        { "id": 18, "level": 3 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 },
+        { "id": 28, "level": 1 }
+      ],
+      "unbreakable": true,
+      "keepOnDeath": true
+    },
+    {
+      "id": "tool_silk",
+      "nameZh": "工具 · 精准采集",
+      "nameEn": "Tool · Silk Touch",
+      "descZh": "效率 V、精准采集、耐久 III、经验修补、消失诅咒。",
+      "descEn": "Efficiency V, Silk Touch, Unbreaking III, Mending, Vanishing.",
+      "category": "enchant",
+      "entries": [
+        { "id": 15, "level": 5 },
+        { "id": 16, "level": 1 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 },
+        { "id": 28, "level": 1 }
+      ],
+      "unbreakable": true,
+      "keepOnDeath": true
+    },
+    {
+      "id": "armor_guard",
+      "nameZh": "盔甲 · 全防御",
+      "nameEn": "Armor · full guard",
+      "descZh": "全部保护类附魔、荆棘、水下呼吸、深海探索者、冰霜行者、灵魂疾行、迅捷潜行、耐久与修补；不适用当前部位的会自动跳过。",
+      "descEn": "All protection types, Thorns, Respiration, Depth Strider, Frost Walker, Soul Speed, Swift Sneak, Unbreaking and Mending. Pieces that do not fit are skipped.",
+      "category": "enchant",
+      "entries": [
+        { "id": 0, "level": 4 },
+        { "id": 1, "level": 4 },
+        { "id": 2, "level": 4 },
+        { "id": 3, "level": 4 },
+        { "id": 4, "level": 4 },
+        { "id": 5, "level": 3 },
+        { "id": 6, "level": 3 },
+        { "id": 7, "level": 3 },
+        { "id": 8, "level": 1 },
+        { "id": 25, "level": 2 },
+        { "id": 36, "level": 3 },
+        { "id": 37, "level": 3 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 },
+        { "id": 27, "level": 1 }
+      ],
+      "unbreakable": true,
+      "keepOnDeath": true
+    },
+    {
+      "id": "bow_ranged",
+      "nameZh": "弓 · 远程",
+      "nameEn": "Bow · ranged",
+      "descZh": "力量 V、冲击 II、火矢、无限、耐久 III、经验修补。",
+      "descEn": "Power V, Punch II, Flame, Infinity, Unbreaking III, Mending.",
+      "category": "enchant",
+      "entries": [
+        { "id": 19, "level": 5 },
+        { "id": 20, "level": 2 },
+        { "id": 21, "level": 1 },
+        { "id": 22, "level": 1 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 }
+      ],
+      "unbreakable": true
+    },
+    {
+      "id": "crossbow_ranged",
+      "nameZh": "弩 · 连射",
+      "nameEn": "Crossbow · volley",
+      "descZh": "多重射击、穿透 IV、快速装填 III、耐久 III、经验修补。",
+      "descEn": "Multishot, Piercing IV, Quick Charge III, Unbreaking III, Mending.",
+      "category": "enchant",
+      "entries": [
+        { "id": 33, "level": 1 },
+        { "id": 34, "level": 4 },
+        { "id": 35, "level": 3 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 }
+      ],
+      "unbreakable": true
+    },
+    {
+      "id": "trident_sea",
+      "nameZh": "三叉戟 · 海王",
+      "nameEn": "Trident · sea lord",
+      "descZh": "穿刺 V、忠诚 III、激流 III、引雷、耐久 III、经验修补（激流与引雷/忠诚在游戏内互斥，但 NBT 可同时存在）。",
+      "descEn": "Impaling V, Loyalty III, Riptide III, Channeling, Unbreaking III, Mending.",
+      "category": "enchant",
+      "entries": [
+        { "id": 29, "level": 5 },
+        { "id": 31, "level": 3 },
+        { "id": 30, "level": 3 },
+        { "id": 32, "level": 1 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 }
+      ],
+      "unbreakable": true
+    },
+    {
+      "id": "fishing_full",
+      "nameZh": "钓竿 · 满配",
+      "nameEn": "Fishing rod · full",
+      "descZh": "海之眷顾 III、饵钓 III、耐久 III、经验修补。",
+      "descEn": "Luck of the Sea III, Lure III, Unbreaking III, Mending.",
+      "category": "enchant",
+      "entries": [
+        { "id": 23, "level": 3 },
+        { "id": 24, "level": 3 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 }
+      ],
+      "unbreakable": true
+    },
+    {
+      "id": "mace_smash",
+      "nameZh": "重锤 · 空袭",
+      "nameEn": "Mace · smash",
+      "descZh": "致密 V、破甲 IV、风爆 III、耐久 III、经验修补。",
+      "descEn": "Density V, Breach IV, Wind Burst III, Unbreaking III, Mending.",
+      "category": "enchant",
+      "entries": [
+        { "id": 39, "level": 5 },
+        { "id": 40, "level": 4 },
+        { "id": 38, "level": 3 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 }
+      ],
+      "unbreakable": true
+    },
+    {
+      "id": "spear_lunge",
+      "nameZh": "矛 · 突进",
+      "nameEn": "Spear · lunge",
+      "descZh": "突进 III、锋利 V、耐久 III、经验修补、消失诅咒。",
+      "descEn": "Lunge III, Sharpness V, Unbreaking III, Mending, Vanishing.",
+      "category": "enchant",
+      "entries": [
+        { "id": 41, "level": 3 },
+        { "id": 9, "level": 5 },
+        { "id": 17, "level": 3 },
+        { "id": 26, "level": 1 },
+        { "id": 28, "level": 1 }
+      ],
+      "unbreakable": true
+    },
+    {
+      "id": "property_unbreakable",
+      "nameZh": "属性 · 不可破坏",
+      "nameEn": "Property · Unbreakable",
+      "descZh": "设置 Unbreakable=1（不消耗耐久）。",
+      "descEn": "Sets Unbreakable=1.",
+      "category": "property",
+      "unbreakable": true
+    },
+    {
+      "id": "property_keep_on_death",
+      "nameZh": "属性 · 死亡不掉落",
+      "nameEn": "Property · Keep on death",
+      "descZh": "设置 minecraft:keep_on_death=1。",
+      "descEn": "Sets minecraft:keep_on_death=1.",
+      "category": "property",
+      "keepOnDeath": true
+    },
+    {
+      "id": "property_lock_inventory",
+      "nameZh": "属性 · 锁定在物品栏",
+      "nameEn": "Property · Lock in inventory",
+      "descZh": "锁定在物品栏内：不能丢弃、合成或移出物品栏（item_lock=2）。",
+      "descEn": "Locks the item in the inventory: cannot be dropped, crafted away or moved out (item_lock=2).",
+      "category": "property",
+      "itemLock": 2
+    },
+    {
+      "id": "property_lock_slot",
+      "nameZh": "属性 · 锁定在槽位",
+      "nameEn": "Property · Lock in slot",
+      "descZh": "锁定在当前槽位：无法取出（item_lock=1）。",
+      "descEn": "Locks the item to its slot: cannot be taken out (item_lock=1).",
+      "category": "property",
+      "itemLock": 1
+    },
+    {
+      "id": "property_unlock",
+      "nameZh": "属性 · 解除全部限制",
+      "nameEn": "Property · Clear flags",
+      "descZh": "关闭不可破坏、死亡不掉落与物品锁定。",
+      "descEn": "Clears Unbreakable, Keep on Death and Item Lock.",
+      "category": "property",
+      "unbreakable": false,
+      "keepOnDeath": false,
+      "itemLock": 0
+    }
+  ]
+}
