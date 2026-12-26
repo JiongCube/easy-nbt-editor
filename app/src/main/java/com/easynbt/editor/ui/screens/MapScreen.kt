@@ -2,6 +2,8 @@ package com.easynbt.editor.ui.screens
 
 import com.easynbt.editor.ui.i18n.t
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -30,15 +32,19 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,10 +66,12 @@ import com.easynbt.core.nbt.NbtDouble
 import com.easynbt.core.nbt.NbtFloat
 import com.easynbt.core.nbt.NbtList
 import com.easynbt.core.world.Dimension
+import com.easynbt.editor.map.HtmlMapExporter
 import com.easynbt.editor.map.MapMode
 import com.easynbt.editor.map.MapRenderer
 import com.easynbt.editor.map.SlicePlane
 import com.easynbt.editor.map.SliceRenderer
+import com.easynbt.editor.map.TexturePack
 import com.easynbt.editor.map.VoxelRenderer
 import com.easynbt.editor.ui.EditorViewModel
 import kotlinx.coroutines.Dispatchers
@@ -110,8 +118,28 @@ fun MapScreen(vm: EditorViewModel, onBack: () -> Unit) {
     var rendering by remember { mutableStateOf(false) }
 
     val mapRenderer = remember(session) { MapRenderer(session.chunkReader, vm.blocks, vm.biomes) }
-    val voxelRenderer = remember(session) { VoxelRenderer(context, session.chunkReader, vm.blocks) }
+    var texturePack by remember { mutableStateOf<TexturePack?>(null) }
+    var texturePackPath by remember { mutableStateOf("") }
+    var showTextureDialog by remember { mutableStateOf(false) }
+    val voxelRenderer = remember(session, texturePack) { VoxelRenderer(context, session.chunkReader, vm.blocks, texturePack) }
     val sliceRenderer = remember(session) { SliceRenderer(session.chunkReader, vm.blocks) }
+
+    val exportHtml = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/html")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        vm.runWorldEdit { s ->
+            try {
+                val html = HtmlMapExporter(s.chunkReader, vm.blocks, vm.biomes)
+                    .export(centerChunkX, centerChunkZ, chunkRadius, dimension, s.worldSeed)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(html.toByteArray(Charsets.UTF_8)) }
+                    ?: return@runWorldEdit t("写入文件失败", "Failed to write file")
+                t("已导出交互式 HTML 地图（浏览器打开可查看坐标/方块/高度）", "Interactive HTML map exported (open in a browser to inspect coordinates / blocks / heights)")
+            } catch (e: Throwable) {
+                t("导出失败：${e.message}", "Export failed: ${e.message}")
+            }
+        }
+    }
 
     val sliceOptions = SliceRenderer.Options(
         plane = slicePlane,
@@ -231,6 +259,9 @@ fun MapScreen(vm: EditorViewModel, onBack: () -> Unit) {
                         }
                         IconButton(onClick = { zoom = (zoom - 1).coerceAtLeast(0) }) {
                             Icon(Icons.Filled.Remove, t("缩小", "Zoom out"))
+                        }
+                        OutlinedButton(onClick = { showTextureDialog = true }) {
+                            Text(if (texturePack?.isActive == true) t("纹理包：开", "Pack: on") else t("纹理包", "Texture pack"))
                         }
                     }
                     MapView.SLICE -> SlicePlane.entries.forEach { p ->
@@ -405,15 +436,63 @@ fun MapScreen(vm: EditorViewModel, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(t("视野 ${chunkRadius * 2 + 1} 区块", "View: ${chunkRadius * 2 + 1} chunks"), style = MaterialTheme.typography.labelSmall)
-                    IconButton(onClick = { chunkRadius = (chunkRadius - 2).coerceAtLeast(4) }) {
-                        Icon(Icons.Filled.Remove, t("缩小", "Zoom out"))
-                    }
-                    IconButton(onClick = { chunkRadius = (chunkRadius + 2).coerceAtMost(32) }) {
-                        Icon(Icons.Filled.Add, t("放大", "Zoom in"))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = { exportHtml.launch("world_map.html") }) {
+                            Text(t("导出 HTML 地图", "Export HTML"))
+                        }
+                        IconButton(onClick = { chunkRadius = (chunkRadius - 2).coerceAtLeast(4) }) {
+                            Icon(Icons.Filled.Remove, t("缩小", "Zoom out"))
+                        }
+                        IconButton(onClick = { chunkRadius = (chunkRadius + 2).coerceAtMost(32) }) {
+                            Icon(Icons.Filled.Add, t("放大", "Zoom in"))
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showTextureDialog) {
+        AlertDialog(
+            onDismissRequest = { showTextureDialog = false },
+            title = { Text(t("加载纹理包", "Load texture pack")) },
+            text = {
+                Column {
+                    Text(
+                        t("输入包含方块纹理 PNG 的目录绝对路径。文件按纹理名或方块 ID 命名（如 stone.png、grass_top.png），优先于内置原版纹理；清空路径可恢复原版。", "Enter the absolute path of a directory containing block texture PNGs, named by texture key or block id (e.g. stone.png, grass_top.png). They override built-in textures; clear the path to restore vanilla."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = texturePackPath,
+                        onValueChange = { texturePackPath = it },
+                        label = { Text(t("目录路径", "Directory path")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showTextureDialog = false
+                    val path = texturePackPath.trim()
+                    val pack = if (path.isEmpty()) null else TexturePack(File(path))
+                    if (path.isEmpty()) {
+                        texturePack = null
+                        vm.toast = t("已恢复内置原版纹理", "Restored built-in vanilla textures")
+                    } else if (pack?.isActive == true) {
+                        texturePack = pack
+                        vm.toast = t("已加载纹理包：$path", "Texture pack loaded: $path")
+                    } else {
+                        vm.toast = t("目录无效或不存在：$path", "Invalid or missing directory: $path")
+                    }
+                }) { Text(t("确定", "OK")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTextureDialog = false }) { Text(t("取消", "Cancel")) }
+            }
+        )
     }
 }
 

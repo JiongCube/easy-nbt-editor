@@ -112,6 +112,71 @@ class ChunkEditor(
     }
 
     /**
+     * Places a [structure] with its origin (min corner) at
+     * `[minX, minY, minZ]`. Palette index -1 (structure void) leaves the
+     * existing block untouched.
+     */
+    fun placeStructure(
+        structure: Structure,
+        minX: Int,
+        minY: Int,
+        minZ: Int,
+        dimension: Int = Dimension.OVERWORLD
+    ): Result {
+        val sx = structure.sizeX
+        val sy = structure.sizeY
+        val sz = structure.sizeZ
+        if (sx <= 0 || sy <= 0 || sz <= 0) return Result(0, 0, 0)
+        val box = BlockBox(minX, minY, minZ, minX + sx - 1, minY + sy - 1, minZ + sz - 1, dimension)
+        val yz = sy * sz
+        var changed = 0
+        var failed = 0
+        var done = 0
+
+        for (cx in box.chunkXRange) {
+            for (cz in box.chunkZRange) {
+                for (subY in (box.minY shr 4)..(box.maxY shr 4)) {
+                    val sub = reader.getSubChunk(cx, cz, dimension, subY) ?: SubChunk.empty(subY)
+                    val minLocalX = maxOf(0, box.minX - (cx shl 4))
+                    val maxLocalX = minOf(15, box.maxX - (cx shl 4))
+                    val minLocalY = maxOf(0, box.minY - (subY shl 4))
+                    val maxLocalY = minOf(15, box.maxY - (subY shl 4))
+                    val minLocalZ = maxOf(0, box.minZ - (cz shl 4))
+                    val maxLocalZ = minOf(15, box.maxZ - (cz shl 4))
+                    var subChanged = false
+                    for (lx in minLocalX..maxLocalX) {
+                        val relX = (cx shl 4) + lx - minX
+                        if (relX !in 0 until structure.sizeX) continue
+                        for (lz in minLocalZ..maxLocalZ) {
+                            val relZ = (cz shl 4) + lz - minZ
+                            if (relZ !in 0 until structure.sizeZ) continue
+                            for (ly in minLocalY..maxLocalY) {
+                                val relY = (subY shl 4) + ly - minY
+                                if (relY !in 0 until structure.sizeY) continue
+                                val idx = structure.primary[relX * yz + relY * structure.sizeZ + relZ]
+                                if (idx < 0 || idx >= structure.palette.size) continue
+                                if (sub.setBlock(lx, ly, lz, 0, structure.palette[idx])) {
+                                    subChanged = true
+                                    changed++
+                                }
+                            }
+                        }
+                    }
+                    if (subChanged) {
+                        try {
+                            writeSubChunk(cx, cz, dimension, sub)
+                        } catch (_: Exception) {
+                            failed++
+                        }
+                    }
+                }
+                done++
+            }
+        }
+        return Result(changed, done, failed)
+    }
+
+    /**
      * Deletes every LevelDB record belonging to a chunk column so Minecraft
      * regenerates it on next load (BTR's "reset / delete chunk" behaviour).
      */

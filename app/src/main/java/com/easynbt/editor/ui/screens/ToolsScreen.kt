@@ -2,6 +2,8 @@ package com.easynbt.editor.ui.screens
 
 import com.easynbt.editor.ui.i18n.t
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import com.easynbt.core.world.ChunkPos
 import com.easynbt.core.world.Dimension
 import com.easynbt.core.world.FlatLayer
 import com.easynbt.core.world.FlatWorldSpec
+import com.easynbt.core.world.StructureCodec
 import com.easynbt.editor.ui.EditorViewModel
 import com.easynbt.editor.ui.components.SectionCard
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +98,56 @@ fun ToolsScreen(vm: EditorViewModel, onBack: () -> Unit) {
     var flatLayers by remember { mutableStateOf(FlatWorldSpec.defaultLayers) }
     var flatBiome by remember { mutableStateOf("1") }
     var confirmFlat by remember { mutableStateOf(false) }
+
+    // ------------------------------------------------------------- structure
+    val exportStructure = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val box = runCatching {
+            BlockBox(
+                minX.toInt(), minY.toInt(), minZ.toInt(),
+                maxX.toInt(), maxY.toInt(), maxZ.toInt(),
+                editDimension
+            )
+        }.getOrNull()
+        if (box == null) {
+            vm.toast = t("选区坐标无效或范围过大", "Invalid selection or too large")
+            return@rememberLauncherForActivityResult
+        }
+        vm.runWorldEdit { s ->
+            try {
+                val structure = StructureCodec.capture(s.chunkReader, box)
+                val bytes = StructureCodec.encodeBytes(structure)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: return@runWorldEdit t("写入文件失败", "Failed to write file")
+                t("已导出结构 ${structure.sizeX}×${structure.sizeY}×${structure.sizeZ}，${structure.palette.size} 种方块", "Exported structure ${structure.sizeX}×${structure.sizeY}×${structure.sizeZ}, ${structure.palette.size} block types")
+            } catch (e: Throwable) {
+                t("导出失败：${e.message}", "Export failed: ${e.message}")
+            }
+        }
+    }
+    val importStructure = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        vm.runWorldEdit { s ->
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: return@runWorldEdit t("读取文件失败", "Failed to read file")
+                val structure = StructureCodec.decode(bytes)
+                val px = minX.toIntOrNull()
+                val py = minY.toIntOrNull()
+                val pz = minZ.toIntOrNull()
+                if (px == null || py == null || pz == null) return@runWorldEdit t("选区起点坐标无效", "Invalid origin coordinates")
+                val result = s.chunkEditor.placeStructure(structure, px, py, pz, editDimension)
+                s.markDirty()
+                t("已放置 ${result.changedBlocks} 个方块到 ($px, $py, $pz)", "Placed ${result.changedBlocks} blocks at ($px, $py, $pz)")
+            } catch (e: Throwable) {
+                t("导入失败：${e.message}", "Import failed: ${e.message}")
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -370,6 +423,27 @@ fun ToolsScreen(vm: EditorViewModel, onBack: () -> Unit) {
                     file.writeText(Snbt.format(session.root))
                     vm.toast = t("已导出 SNBT 文本：${file.name}", "SNBT exported: ${file.name}")
                 }, modifier = Modifier.fillMaxWidth()) { Text(t("导出 SNBT 文本", "Export SNBT text")) }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            SectionCard(title = t("结构导入导出", "Structure import / export"), subtitle = t("将选区导出为 .mcstructure，或导入结构放置到选区起点", "Export the selection as .mcstructure, or import one at the selection origin")) {
+                Text(
+                    t("导出使用上方「区域方块编辑」的选区（含维度）；导入会把结构放置到选区起点 (minX, minY, minZ)。结构文件与基岩版结构方块兼容。", "Export uses the selection above (and its dimension); import places the structure at the selection origin (minX, minY, minZ). Structure files are compatible with Bedrock structure blocks."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { exportStructure.launch("structure.mcstructure") },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(t("导出选区为结构", "Export selection")) }
+                    Button(
+                        onClick = { importStructure.launch(arrayOf("*/*")) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(t("导入结构", "Import structure")) }
+                }
             }
             Spacer(Modifier.height(24.dp))
         }

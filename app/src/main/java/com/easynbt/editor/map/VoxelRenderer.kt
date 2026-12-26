@@ -33,7 +33,8 @@ import kotlin.math.max
 class VoxelRenderer(
     context: Context,
     private val reader: ChunkReader,
-    private val blocks: BlockCatalog
+    private val blocks: BlockCatalog,
+    private val texturePack: TexturePack? = null
 ) {
 
     private val textureCache = LruCache<String, Bitmap?>(128)
@@ -322,6 +323,10 @@ class VoxelRenderer(
 
     private fun loadTexture(blockName: String): Bitmap? {
         val key = blocks.texture(blockName)
+
+        // User texture pack takes priority over the bundled vanilla textures.
+        texturePack?.load(key, blockName)?.let { return it }
+
         if (key.isEmpty()) return null
         textureCache.get(key)?.let { return it }
         val bmp = try {
