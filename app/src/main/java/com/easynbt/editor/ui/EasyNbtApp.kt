@@ -12,6 +12,7 @@ import com.easynbt.editor.ui.screens.HomeScreen
 import com.easynbt.editor.ui.screens.IconGalleryScreen
 import com.easynbt.editor.ui.screens.MapScreen
 import com.easynbt.editor.ui.screens.PresetLibraryScreen
+import com.easynbt.editor.ui.screens.StructureScreen
 import com.easynbt.editor.ui.screens.ToolsScreen
 
 @Composable
@@ -37,13 +38,17 @@ fun EasyNbtApp(vm: EditorViewModel) {
                 nav.popBackStack()
             }, onOpenMap = { nav.navigate("map") },
                 onOpenEntities = { nav.navigate("entities") },
-                onOpenTools = { nav.navigate("tools") })
+                onOpenTools = { nav.navigate("tools") },
+                onOpenStructure = { nav.navigate("structure") })
         }
         composable("map") {
             MapScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable("tools") {
             ToolsScreen(vm = vm, onBack = { nav.popBackStack() })
+        }
+        composable("structure") {
+            StructureScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable("entities") {
             EntityScreen(vm = vm, onBack = { nav.popBackStack() })

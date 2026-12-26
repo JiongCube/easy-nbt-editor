@@ -241,6 +241,13 @@ class ChunkReader(private val db: NbtDatabase) {
         biomeCache.remove(ChunkPos(chunkX, chunkZ, dimension))
     }
 
+    /** Drops every cached sub-chunk of one chunk column (used after copy/delete). */
+    fun invalidateChunkColumn(chunkX: Int, chunkZ: Int, dimension: Int) {
+        for (subY in -4..31) subChunkCache.remove(SubChunkKey(chunkX, chunkZ, dimension, subY))
+        heightCache.remove(ChunkPos(chunkX, chunkZ, dimension))
+        biomeCache.remove(ChunkPos(chunkX, chunkZ, dimension))
+    }
+
     /** Tiny thread-safe-ish LRU used only from a single render thread. */
     private class LruCache<K, V>(private val capacity: Int) {
         private val map = object : LinkedHashMap<K, V>(capacity, 0.75f, true) {

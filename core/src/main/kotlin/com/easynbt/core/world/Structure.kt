@@ -2,18 +2,30 @@ package com.easynbt.core.world
 
 import com.easynbt.core.nbt.BedrockNbtCodec
 import com.easynbt.core.nbt.NbtCompound
+import com.easynbt.core.nbt.NbtDouble
+import com.easynbt.core.nbt.NbtFloat
 import com.easynbt.core.nbt.NbtInt
 import com.easynbt.core.nbt.NbtIntArray
 import com.easynbt.core.nbt.NbtList
+import com.easynbt.core.nbt.NbtLong
+import com.easynbt.core.nbt.NbtShort
 import com.easynbt.core.nbt.NbtTag
 import com.easynbt.core.nbt.NbtType
+import com.easynbt.core.nbt.asDoubleOrNull
 import com.easynbt.core.nbt.asIntOrNull
 
 /**
- * A decoded Bedrock structure template in the `.mcstructure` (structure NBT)
- * format. The linear block index follows Bedrock's X-Y-Z flattening order:
+ * A decoded Bedrock structure template.
+ *
+ * The linear block index follows Bedrock's X-Y-Z flattening order:
  * `index = x * (sizeY * sizeZ) + y * sizeZ + z` (z fastest, x slowest), as
  * documented on the Minecraft Wiki for structure files.
+ *
+ * Unlike a plain `.mcstructure` (which only stores blocks), this model also
+ * carries the region's [blockEntities] (chests, command blocks, ...) and, when
+ * requested, [entities] (mobs, item drops, ...). Coordinates inside those NBT
+ * compounds are stored *relative to the structure origin* (`minX/minY/minZ`),
+ * so a structure can be re-placed anywhere.
  */
 data class Structure(
     val sizeX: Int,
@@ -24,7 +36,11 @@ data class Structure(
     /** Primary layer indices, size `sizeX * sizeY * sizeZ`; -1 means "void". */
     val primary: IntArray,
     /** World position the structure was captured from (used for entity offsets). */
-    val origin: Triple<Int, Int, Int>? = null
+    val origin: Triple<Int, Int, Int>? = null,
+    /** Block entities with x/y/z relative to the structure origin. */
+    val blockEntities: List<NbtCompound> = emptyList(),
+    /** Entities with `Pos` relative to the structure origin. */
+    val entities: List<NbtCompound> = emptyList()
 ) {
     val blockCount: Int get() = sizeX * sizeY * sizeZ
 
@@ -32,14 +48,18 @@ data class Structure(
 }
 
 /**
- * Captures, encodes, parses and decodes Bedrock `.mcstructure` NBT. The format
- * is version 1 (widest compatibility); version 2 input (int arrays) is also
- * accepted when parsing.
+ * Captures, encodes, parses and decodes Bedrock structure templates.
+ *
+ * The on-disk format stays compatible with Bedrock `.mcstructure` (format
+ * version 1; version 2 int-array input is also accepted). Block entities are
+ * stored in an extra root-level `block_entities` tag that vanilla structure
+ * blocks ignore, so a file can still be loaded in-game (losing only the block
+ * entity data, which vanilla never stores anyway).
  */
 object StructureCodec {
 
-    /** Captures every block in [box] from the world into a structure template. */
-    fun capture(reader: ChunkReader, box: BlockBox): Structure {
+    /** Captures every block in [box] into a structure template, always including block entities. */
+    fun capture(reader: ChunkReader, box: BlockBox, includeEntities: Boolean = false): Structure {
         val sx = box.maxX - box.minX + 1
         val sy = box.maxY - box.minY + 1
         val sz = box.maxZ - box.minZ + 1
@@ -59,7 +79,79 @@ object StructureCodec {
                 }
             }
         }
-        return Structure(sx, sy, sz, names, primary, Triple(box.minX, box.minY, box.minZ))
+        val blockEntities = captureBlockEntities(reader, box)
+        val entities = if (includeEntities) captureEntities(reader, box) else emptyList()
+        return Structure(sx, sy, sz, names, primary, Triple(box.minX, box.minY, box.minZ), blockEntities, entities)
+    }
+
+    /** Captures every block entity whose x/y/z falls inside [box], coordinates made relative. */
+    fun captureBlockEntities(reader: ChunkReader, box: BlockBox): List<NbtCompound> {
+        val out = ArrayList<NbtCompound>()
+        for (cx in box.chunkXRange) {
+            for (cz in box.chunkZRange) {
+                for (be in reader.getBlockEntities(cx, cz, box.dimension)) {
+                    val x = be.getNumber("x")?.toInt() ?: continue
+                    val y = be.getNumber("y")?.toInt() ?: continue
+                    val z = be.getNumber("z")?.toInt() ?: continue
+                    if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY || z < box.minZ || z > box.maxZ) continue
+                    val copy = be.deepCopy() as NbtCompound
+                    copy.putInt("x", x - box.minX)
+                    copy.putInt("y", y - box.minY)
+                    copy.putInt("z", z - box.minZ)
+                    out.add(copy)
+                }
+            }
+        }
+        return out
+    }
+
+    /** Captures every entity whose `Pos` falls inside [box], coordinates made relative. */
+    fun captureEntities(reader: ChunkReader, box: BlockBox): List<NbtCompound> {
+        val out = ArrayList<NbtCompound>()
+        for (cx in box.chunkXRange) {
+            for (cz in box.chunkZRange) {
+                for (e in reader.getEntities(cx, cz, box.dimension)) {
+                    val pos = e.getList("Pos") ?: continue
+                    if (pos.items.size < 3) continue
+                    val x = pos.items[0].asDoubleOrNull() ?: continue
+                    val y = pos.items[1].asDoubleOrNull() ?: continue
+                    val z = pos.items[2].asDoubleOrNull() ?: continue
+                    if (x < box.minX || x >= box.maxX + 1.0 ||
+                        y < box.minY || y >= box.maxY + 1.0 ||
+                        z < box.minZ || z >= box.maxZ + 1.0
+                    ) continue
+                    val copy = e.deepCopy() as NbtCompound
+                    copy["Pos"] = offsetPos(pos, -box.minX.toDouble(), -box.minY.toDouble(), -box.minZ.toDouble())
+                    out.add(copy)
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Returns a copy of a position list with its first three elements shifted by
+     * `(dx, dy, dz)`, preserving each element's original NBT type.
+     */
+    fun offsetPos(pos: NbtList, dx: Double, dy: Double, dz: Double): NbtList {
+        val out = NbtList(pos.elementType)
+        for (i in 0 until pos.items.size) {
+            val delta = when (i) { 0 -> dx; 1 -> dy; 2 -> dz; else -> 0.0 }
+            val v = pos.items[i].asDoubleOrNull()
+            if (v == null) { out.add(pos.items[i].deepCopy()); continue }
+            val shifted = v + delta
+            out.add(
+                when (val orig = pos.items[i]) {
+                    is NbtFloat -> NbtFloat(shifted.toFloat())
+                    is NbtDouble -> NbtDouble(shifted)
+                    is NbtInt -> NbtInt(shifted.toInt())
+                    is NbtLong -> NbtLong(shifted.toLong())
+                    is NbtShort -> NbtShort(shifted.toInt().toShort())
+                    else -> NbtFloat(shifted.toFloat())
+                }
+            )
+        }
+        return out
     }
 
     /** Encodes a structure as Bedrock `.mcstructure` NBT (format_version 1). */
@@ -84,7 +176,9 @@ object StructureCodec {
 
         val structure = NbtCompound()
         structure["block_indices"] = blockIndices
-        structure["entities"] = NbtList(NbtType.COMPOUND)
+        val entityList = NbtList(NbtType.COMPOUND)
+        for (e in s.entities) entityList.add(e.deepCopy())
+        structure["entities"] = entityList
 
         val blockPalette = NbtList(NbtType.COMPOUND)
         for (name in s.palette) {
@@ -100,6 +194,11 @@ object StructureCodec {
         palette["default"] = default
         structure["palette"] = palette
         root["structure"] = structure
+
+        // Custom extension: block entities (vanilla ignores this tag).
+        val beList = NbtList(NbtType.COMPOUND)
+        for (be in s.blockEntities) beList.add(be.deepCopy())
+        root["block_entities"] = beList
 
         val origin = s.origin ?: Triple(0, 0, 0)
         val originList = NbtList(NbtType.INT)
@@ -146,7 +245,12 @@ object StructureCodec {
             )
         }
 
-        return Structure(sx, sy, sz, paletteNames, primary, origin)
+        val entities = structure.getList("entities")
+            ?.items?.mapNotNull { it as? NbtCompound } ?: emptyList()
+        val blockEntities = root.getList("block_entities")
+            ?.items?.mapNotNull { it as? NbtCompound } ?: emptyList()
+
+        return Structure(sx, sy, sz, paletteNames, primary, origin, blockEntities, entities)
     }
 
     /** Parses bare `.mcstructure` NBT bytes. */

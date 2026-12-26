@@ -18,6 +18,9 @@ import com.easynbt.core.preset.ItemPreset
 import com.easynbt.core.preset.PresetEngine
 import com.easynbt.core.player.PlayerField
 import com.easynbt.core.player.PlayerFields
+import com.easynbt.core.world.BlockBox
+import com.easynbt.core.world.Structure
+import com.easynbt.core.world.StructureCodec
 import com.easynbt.editor.access.AccessKind
 import com.easynbt.editor.access.SafRootsStore
 import com.easynbt.editor.access.ShizukuShell
@@ -69,6 +72,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     var canUndo by mutableStateOf(false)
         private set
     var lastExportBackup by mutableStateOf<File?>(null)
+
+    /** Copied region (structure template) for paste / export, set by the structure tool. */
+    var structureClipboard by mutableStateOf<Structure?>(null)
 
     private val undoStack = ArrayDeque<ByteArray>()
 
@@ -355,6 +361,53 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 withContext(Dispatchers.Main) { toast = t("已导入备份：${imported.name}", "Backup imported: ${imported.name}") }
             } catch (t: Throwable) {
                 withContext(Dispatchers.Main) { toast = t("导入失败：${t.message}", "Import failed: ${t.message}") }
+            } finally {
+                withContext(Dispatchers.Main) { busy = false }
+            }
+        }
+    }
+
+    /** Captures a 3D region into the structure clipboard (blocks + block entities + optional entities). */
+    fun captureStructure(box: BlockBox, includeEntities: Boolean) {
+        val current = session ?: return
+        if (busy) return
+        busy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val structure = StructureCodec.capture(current.chunkReader, box, includeEntities)
+                withContext(Dispatchers.Main) {
+                    structureClipboard = structure
+                    val ent = if (includeEntities) t("、${structure.entities.size} 个实体", ", ${structure.entities.size} entities") else ""
+                    toast = t(
+                        "已复制结构 ${structure.sizeX}×${structure.sizeY}×${structure.sizeZ}：${structure.palette.size} 种方块、${structure.blockEntities.size} 个方块实体$ent",
+                        "Copied ${structure.sizeX}×${structure.sizeY}×${structure.sizeZ}: ${structure.palette.size} block types, ${structure.blockEntities.size} block entities$ent"
+                    )
+                    revision++
+                }
+            } catch (t: Throwable) {
+                withContext(Dispatchers.Main) { toast = t("复制失败：${t.message}", "Copy failed: ${t.message}") }
+            } finally {
+                withContext(Dispatchers.Main) { busy = false }
+            }
+        }
+    }
+
+    /** Pastes the clipboard structure with its origin at `[minX, minY, minZ]`. */
+    fun pasteStructure(minX: Int, minY: Int, minZ: Int, dimension: Int, includeEntities: Boolean) {
+        val structure = structureClipboard ?: return
+        val current = session ?: return
+        if (busy) return
+        busy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val result = current.chunkEditor.placeStructure(structure, minX, minY, minZ, dimension, includeEntities)
+                current.markDirty()
+                withContext(Dispatchers.Main) {
+                    toast = t("已粘贴 ${result.changedBlocks} 个方块到 ($minX, $minY, $minZ)", "Pasted ${result.changedBlocks} blocks at ($minX, $minY, $minZ)")
+                    revision++
+                }
+            } catch (t: Throwable) {
+                withContext(Dispatchers.Main) { toast = t("粘贴失败：${t.message}", "Paste failed: ${t.message}") }
             } finally {
                 withContext(Dispatchers.Main) { busy = false }
             }

@@ -47,7 +47,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 com.easynbt.editor.ui.i18n.LanguageSelector()
             }
             item {
-                SectionCard(title = t("简易 NBT 编辑器 · 0.4.0-alpha04", "Easy NBT Editor · 0.4.0-alpha04")) {
+                SectionCard(title = t("简易 NBT 编辑器 · 0.5.0-alpha05", "Easy NBT Editor · 0.5.0-alpha05")) {
                     Text(
                         t("面向 Minecraft 基岩版安卓端的离线存档编辑器，定位类似 Blocktopograph（BTR）：", "Offline Bedrock world editor for Android, inspired by Blocktopograph (BTR):") +
                             t("可视化背包/附魔/预设编辑、多玩家切换、实体与方块实体编辑、2D 俯视图与 3D 体素视图、", "Visual inventory/enchantment/preset editing, multi-player switching, entity editing, 2D map and 3D voxel view,") +

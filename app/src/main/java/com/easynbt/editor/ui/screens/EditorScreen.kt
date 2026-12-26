@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Save
@@ -44,7 +45,8 @@ fun EditorScreen(
     onBack: () -> Unit,
     onOpenMap: () -> Unit,
     onOpenEntities: () -> Unit,
-    onOpenTools: () -> Unit
+    onOpenTools: () -> Unit,
+    onOpenStructure: () -> Unit
 ) {
     val session = vm.session
     if (session == null) {
@@ -82,6 +84,9 @@ fun EditorScreen(
                 actions = {
                     IconButton(onClick = onOpenTools) {
                         Icon(Icons.Filled.Build, contentDescription = t("世界工具", "World tools"))
+                    }
+                    IconButton(onClick = onOpenStructure) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = t("结构工具", "Structure tools"))
                     }
                     IconButton(onClick = { vm.btrRawMode = true }) {
                         Icon(Icons.Filled.Code, contentDescription = t("BTR 原始模式", "BTR raw mode"))

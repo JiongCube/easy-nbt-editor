@@ -1,6 +1,12 @@
 package com.easynbt.core.world
 
 import com.easynbt.core.db.NbtDatabase
+import com.easynbt.core.nbt.BedrockNbtCodec
+import com.easynbt.core.nbt.NbtCompound
+import com.easynbt.core.nbt.NbtList
+import com.easynbt.core.nbt.NbtType
+import com.easynbt.core.nbt.asDoubleOrNull
+import java.io.ByteArrayOutputStream
 
 /** An inclusive axis-aligned block region in one dimension. */
 data class BlockBox(
@@ -121,7 +127,8 @@ class ChunkEditor(
         minX: Int,
         minY: Int,
         minZ: Int,
-        dimension: Int = Dimension.OVERWORLD
+        dimension: Int = Dimension.OVERWORLD,
+        includeEntities: Boolean = true
     ): Result {
         val sx = structure.sizeX
         val sy = structure.sizeY
@@ -173,7 +180,104 @@ class ChunkEditor(
                 done++
             }
         }
+
+        // Place block entities (chests, command blocks, ...) with restored coordinates.
+        val placedBlockEntities = structure.blockEntities.mapNotNull { be ->
+            val rx = be.getNumber("x")?.toInt() ?: return@mapNotNull null
+            val ry = be.getNumber("y")?.toInt() ?: return@mapNotNull null
+            val rz = be.getNumber("z")?.toInt() ?: return@mapNotNull null
+            val copy = be.deepCopy() as NbtCompound
+            copy.putInt("x", rx + minX)
+            copy.putInt("y", ry + minY)
+            copy.putInt("z", rz + minZ)
+            copy
+        }
+        placedBlockEntities
+            .groupBy { Triple(it.getNumber("x")!!.toInt() shr 4, it.getNumber("z")!!.toInt() shr 4, dimension) }
+            .forEach { (chunk, bes) -> mergeBlockEntities(chunk.first, chunk.second, chunk.third, bes) }
+
+        // Place entities (optional). UniqueID is dropped so the game re-assigns it.
+        if (includeEntities && structure.entities.isNotEmpty()) {
+            val placedEntities = structure.entities.mapNotNull { e ->
+                val pos = e.getList("Pos") ?: return@mapNotNull null
+                if (pos.items.size < 3) return@mapNotNull null
+                val copy = e.deepCopy() as NbtCompound
+                copy["Pos"] = StructureCodec.offsetPos(pos, minX.toDouble(), minY.toDouble(), minZ.toDouble())
+                copy.remove("UniqueID")
+                copy
+            }
+            placedEntities.groupBy {
+                val p = it.getList("Pos")!!
+                val x = p.items[0].asDoubleOrNull() ?: 0.0
+                val z = p.items[2].asDoubleOrNull() ?: 0.0
+                Triple(x.toInt() shr 4, z.toInt() shr 4, dimension)
+            }.forEach { (chunk, es) -> mergeEntities(chunk.first, chunk.second, chunk.third, es) }
+        }
+
         return Result(changed, done, failed)
+    }
+
+    /**
+     * Copies a whole chunk column (every LevelDB record belonging to it) from
+     * `[srcX, srcZ, srcDim]` to `[dstX, dstZ, dstDim]`. The target column is
+     * cleared first so no stale records remain.
+     */
+    fun copyChunk(srcX: Int, srcZ: Int, srcDim: Int, dstX: Int, dstZ: Int, dstDim: Int): Int {
+        if (srcX == dstX && srcZ == dstZ && srcDim == dstDim) return 0
+        val records = ArrayList<Pair<ByteArray, ByteArray>>()
+        db.scan(ByteArray(0)) { key, value ->
+            val decoded = ChunkKey.decode(key) ?: return@scan true
+            if (decoded.x == srcX && decoded.z == srcZ && decoded.dimension == srcDim) {
+                val newKey = ChunkKey.encode(dstX, dstZ, dstDim, decoded.tag, decoded.subChunkY)
+                records.add(newKey to value.copyOf())
+            }
+            true
+        }
+        if (records.isEmpty()) return 0
+        deleteChunk(dstX, dstZ, dstDim)
+        for ((k, v) in records) db.put(k, v)
+        db.sync()
+        reader.invalidateChunkColumn(dstX, dstZ, dstDim)
+        return records.size
+    }
+
+    /** Merges [additional] block entities into a chunk, replacing any at the same coordinates. */
+    private fun mergeBlockEntities(chunkX: Int, chunkZ: Int, dimension: Int, additional: List<NbtCompound>) {
+        val coords = additional.mapNotNull { be ->
+            val x = be.getNumber("x")?.toInt() ?: return@mapNotNull null
+            val y = be.getNumber("y")?.toInt() ?: return@mapNotNull null
+            val z = be.getNumber("z")?.toInt() ?: return@mapNotNull null
+            Triple(x, y, z)
+        }.toHashSet()
+        val existing = reader.getBlockEntities(chunkX, chunkZ, dimension).filter { be ->
+            val x = be.getNumber("x")?.toInt() ?: return@filter true
+            val y = be.getNumber("y")?.toInt() ?: return@filter true
+            val z = be.getNumber("z")?.toInt() ?: return@filter true
+            Triple(x, y, z) !in coords
+        }
+        val merged = existing.toMutableList()
+        merged.addAll(additional)
+        writeBlockEntities(chunkX, chunkZ, dimension, merged)
+    }
+
+    /** Appends [additional] entities to a chunk (duplicates allowed). */
+    private fun mergeEntities(chunkX: Int, chunkZ: Int, dimension: Int, additional: List<NbtCompound>) {
+        val merged = reader.getEntities(chunkX, chunkZ, dimension).toMutableList()
+        merged.addAll(additional)
+        writeEntities(chunkX, chunkZ, dimension, merged)
+    }
+
+    private fun writeBlockEntities(chunkX: Int, chunkZ: Int, dimension: Int, entities: List<NbtCompound>) {
+        val out = ByteArrayOutputStream()
+        for (e in entities) out.write(BedrockNbtCodec.write(e, ""))
+        db.put(ChunkKey.encode(chunkX, chunkZ, dimension, ChunkTag.BLOCK_ENTITY), out.toByteArray())
+        db.sync()
+    }
+
+    private fun writeEntities(chunkX: Int, chunkZ: Int, dimension: Int, entities: List<NbtCompound>) {
+        val list = NbtList(NbtType.COMPOUND, entities.toMutableList())
+        db.put(ChunkKey.encode(chunkX, chunkZ, dimension, ChunkTag.ENTITY), BedrockNbtCodec.write(list, ""))
+        db.sync()
     }
 
     /**
